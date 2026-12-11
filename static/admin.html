@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Админка Лото</title>
+    <style>
+        body { font-family: sans-serif; background: #0e0e10; color: #efeff1; padding: 20px; max-width: 1000px; margin: auto; }
+        .panel { background: #18181b; padding: 15px; border-radius: 10px; margin-bottom: 20px; border: 1px solid #303032; }
+        button { background: #9147ff; color: white; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; margin-right: 8px; }
+        button.danger { background: #eb0400; }
+        button.success { background: #00b894; color: #000; }
+        select, input { padding: 8px; border-radius: 6px; background: #26262c; color: white; border: 1px solid #444; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #26262c; }
+        .badge { padding: 4px 8px; border-radius: 4px; font-weight: bold; font-size: 12px; }
+        .green { background: #00b894; color: #000; }
+        .yellow { background: #fdcb6e; color: #000; }
+        .red { background: #ff7675; color: #000; }
+    </style>
+</head>
+<body>
+    <h1>🎛 Панель управления Лото</h1>
+
+    <div id="auth-box" class="panel">
+        <input type="password" id="pwd" placeholder="Пароль админа">
+        <button onclick="connectAdmin()">Войти</button>
+    </div>
+
+    <div id="main-ui" style="display:none;">
+        <div class="panel">
+            <h3>1. Настройки игры</h3>
+            Условие победы:
+            <select id="win_condition" onchange="saveSettings()">
+                <option value="line">1 строка (5 чисел)</option>
+                <option value="custom">Своё количество чисел</option>
+                <option value="full">Вся карточка (15 чисел)</option>
+            </select>
+            Чисел для победы: <input type="number" id="custom_target" value="10" min="1" max="15" style="width:50px" onchange="saveSettings()">
+            Авто-бочонок (сек, 0=ручной): <input type="number" id="auto_interval" value="0" min="0" max="60" style="width:50px" onchange="saveSettings()">
+            Макс. число: <input type="number" id="max_number" value="90" min="30" max="90" style="width:60px" onchange="saveSettings()">
+        </div>
+
+        <div class="panel">
+            <h3>2. Управление розыгрышем</h3>
+            <button class="success" onclick="sendAction('start')">▶ Старт игры</button>
+            <button onclick="sendAction('draw')">🎲 Достать бочонок</button>
+            <button onclick="sendAction('continue_after_win')">⏩ Продолжить (если победил твинк)</button>
+            <button class="danger" onclick="sendAction('reset')">🔄 Сбросить всё</button>
+            <p>Статус: <b id="st-status"></b> | Выпало чисел: <b id="st-count">0</b> | Последнее: <b id="st-last" style="color:#ffca28; font-size:20px;">—</b></p>
+            <div id="winner-alert" style="color:#00b894; font-size:18px; font-weight:bold;"></div>
+        </div>
+
+        <div class="panel">
+            <h3>3. Участники и антитвинк-радар (<span id="p-count">0</span>)</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Статус</th>
+                        <th>Ник Twitch</th>
+                        <th>Совпало чисел</th>
+                        <th>Проверка на твинка</th>
+                        <th>Действие</th>
+                    </tr>
+                </thead>
+                <tbody id="players-table"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let ws;
+
+        function connectAdmin() {
+            const pwd = document.getElementById("pwd").value;
+            const proto = location.protocol === "https:" ? "wss:" : "ws:";
+            ws = new WebSocket(${proto}//${location.host}/ws/admin?password=${encodeURIComponent(pwd)});
+
+            ws.onopen = () => {
+                document.getElementById("auth-box").style.display = "none";
+                document.getElementById("main-ui").style.display = "block";
+            };
+          ws.onclose = () => alert("Неверный пароль или соединение закрыто");
+
+            ws.onmessage = (e) => {
+                const msg = JSON.parse(e.data);
+                const g = msg.game;
+
+                document.getElementById("st-status").innerText = g.status;
+                document.getElementById("st-count").innerText = g.drawn_numbers.length;
+                document.getElementById("st-last").innerText = g.drawn_numbers.length ? g.drawn_numbers[g.drawn_numbers.length - 1] : "—";
+
+                const wAlert = document.getElementById("winner-alert");
+                if (g.winners.length > 0) {
+                    wAlert.innerText = "🏆 Победители: " + g.winners.map(w => ${w.login} (${w.risk.toUpperCase()})).join(", ");
+                } else {
+                    wAlert.innerText = "";
+                }
+
+                const players = Object.values(g.players).sort((a, b) => b.matched - a.matched);
+                document.getElementById("p-count").innerText = players.length;
+
+                const tbody = document.getElementById("players-table");
+                tbody.innerHTML = "";
+                players.forEach(p => {
+                    const tr = document.createElement("tr");
+                    tr.innerHTML = 
+                        <td><span class="badge ${p.risk}">${p.risk === 'red' ? 'ТВИНК' : p.risk === 'yellow' ? 'ПОДОЗР.' : 'ЧИСТ'}</span></td>
+                        <td><b>${p.login}</b></td>
+                        <td>${p.matched} / 15</td>
+                        <td>${p.reasons.join(", ")}</td>
+                        <td><button class="danger" onclick="kick('${p.id}')">Удалить</button></td>
+                    ;
+                    tbody.appendChild(tr);
+                });
+            };
+        }
+
+        function sendAction(action) {
+            ws.send(JSON.stringify({ action }));
+        }
+
+        function kick(id) {
+            ws.send(JSON.stringify({ action: "kick", id }));
+        }
+
+        function saveSettings() {
+            ws.send(JSON.stringify({
+                action: "settings",
+                win_condition: document.getElementById("win_condition").value,
+                custom_target: document.getElementById("custom_target").value,
+                auto_interval: document.getElementById("auto_interval").value,
+                max_number: document.getElementById("max_number").value
+            }));
+        }
+    </script>
+</body>
+</html>
