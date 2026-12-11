@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Стрим Лото</title>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        body { font-family: sans-serif; background: #0e0e10; color: #efeff1; text-align: center; padding: 20px; }
+        input { padding: 14px; font-size: 18px; border-radius: 8px; border: 1px solid #444; background: #18181b; color: white; width: 240px; margin-bottom: 10px; }
+        .btn { background: #9147ff; color: white; border: none; padding: 14px 28px; font-size: 18px; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .btn:hover { background: #772ce8; }
+        .card { display: inline-grid; grid-template-columns: repeat(5, 60px); gap: 8px; background: #18181b; padding: 20px; border-radius: 12px; margin-top: 20px; border: 2px solid #303032; }
+        .cell { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; background: #26262c; border-radius: 8px; font-size: 22px; font-weight: bold; }
+        .cell.matched { background: #00b894; color: #000; transform: scale(1.05); transition: 0.2s; }
+        .last-num { font-size: 48px; font-weight: bold; color: #ffca28; margin: 15px 0; }
+        .history { max-width: 600px; margin: 15px auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+        .ball { width: 32px; height: 32px; background: #26262c; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+        .winner-box { background: #00b894; color: #000; padding: 15px; border-radius: 8px; font-size: 22px; font-weight: bold; max-width: 500px; margin: 15px auto; display: none; }
+    </style>
+</head>
+<body>
+    <h1>🎲 Стрим Лото</h1>
+    <div id="login-block">
+        <p>Впишите свой ник на Twitch, чтобы получить игровую карточку</p>
+        <input type="text" id="nick-input" placeholder="Ваш ник на Twitch"><br>
+        <button onclick="joinGame()" class="btn">Получить карточку</button>
+        <p id="err-text" style="color:#ff7675;"></p>
+    </div>
+
+    <div id="game-block" style="display:none;">
+        <h2 id="player-name"></h2>
+        <div id="status-text">Ожидание начала игры...</div>
+        <div class="last-num" id="last-num">—</div>
+        <div id="winner-box" class="winner-box"></div>
+        <div class="card" id="card-grid"></div>
+        <h3>Выпавшие бочонки:</h3>
+        <div class="history" id="history"></div>
+    </div>
+
+    <script>
+        let myCard = [];
+        let drawn = [];
+        let deviceFp = "";
+
+        ThumbmarkJS.getFingerprint().then(fp => { deviceFp = fp; });
+
+        async function joinGame() {
+            const login = document.getElementById("nick-input").value.trim();
+            if (!login) return;
+            const res = await fetch("/api/join", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ login, fp: deviceFp })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                showGame(data.player);
+            } else {
+                document.getElementById("err-text").innerText = data.error || "Ошибка входа";
+            }
+        }
+
+        function showGame(player) {
+            document.getElementById("login-block").style.display = "none";
+            document.getElementById("game-block").style.display = "block";
+            document.getElementById("player-name").innerText = "Игрок: " + player.login;
+            myCard = player.card;
+            renderCard();
+        }
+
+        async function init() {
+            const res = await fetch("/api/me");
+            const data = await res.json();
+            if (data.logged_in) {
+                showGame(data.player);
+            }
+            connectWS();
+        }
+      function renderCard() {
+            const grid = document.getElementById("card-grid");
+            grid.innerHTML = "";
+            myCard.forEach(row => {
+                row.forEach(num => {
+                    const div = document.createElement("div");
+                    div.className = "cell" + (drawn.includes(num) ? " matched" : "");
+                    div.innerText = num;
+                    grid.appendChild(div);
+                });
+            });
+        }
+
+        function connectWS() {
+            const proto = location.protocol === "https:" ? "wss:" : "ws:";
+            const ws = new WebSocket(${proto}//${location.host}/ws/player);
+            ws.onmessage = (e) => {
+                const msg = JSON.parse(e.data);
+                drawn = msg.drawn_numbers;
+                document.getElementById("last-num").innerText = drawn.length ? drawn[drawn.length - 1] : "—";
+
+                const statusMap = {
+                    "registration": "Идёт набор игроков...",
+                    "playing": "Игра идёт! Следите за числами.",
+                    "finished": "Розыгрыш остановлен!"
+                };
+                document.getElementById("status-text").innerText = statusMap[msg.status] || "";
+
+                const hist = document.getElementById("history");
+                hist.innerHTML = "";
+                drawn.slice().reverse().forEach(n => {
+                    const b = document.createElement("div");
+                    b.className = "ball";
+                    b.innerText = n;
+                    hist.appendChild(b);
+                });
+
+                const wBox = document.getElementById("winner-box");
+                if (msg.winners && msg.winners.length > 0) {
+                    wBox.style.display = "block";
+                    wBox.innerText = "🏆 Победитель: " + msg.winners.join(", ");
+                } else {
+                    wBox.style.display = "none";
+                }
+
+                renderCard();
+            };
+        }
+
+        init();
+    </script>
+</body>
+</html>
