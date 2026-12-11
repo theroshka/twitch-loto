@@ -41,23 +41,36 @@
     <script>
         let myCard = [];
         let drawn = [];
-        let deviceFp = "";
+        let deviceFp = "unknown";
 
-        ThumbmarkJS.getFingerprint().then(fp => { deviceFp = fp; });
+        try {
+            if (window.ThumbmarkJS) {
+                ThumbmarkJS.getFingerprint().then(fp => { deviceFp = fp; }).catch(() => {});
+            }
+        } catch (e) {}
 
         async function joinGame() {
             const login = document.getElementById("nick-input").value.trim();
-            if (!login) return;
-            const res = await fetch("/api/join", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ login, fp: deviceFp })
-            });
-            const data = await res.json();
-            if (data.ok) {
-                showGame(data.player);
-            } else {
-                document.getElementById("err-text").innerText = data.error || "Ошибка входа";
+            const errEl = document.getElementById("err-text");
+            errEl.innerText = "";
+            if (!login) {
+                errEl.innerText = "Сначала введите ник!";
+                return;
+            }
+            try {
+                const res = await fetch("/api/join", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ login: login, fp: deviceFp })
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    showGame(data.player);
+                } else {
+                    errEl.innerText = data.error || "Ошибка входа";
+                }
+            } catch (e) {
+                errEl.innerText = "Ошибка соединения с сервером: " + e.message;
             }
         }
 
@@ -70,14 +83,17 @@
         }
 
         async function init() {
-            const res = await fetch("/api/me");
-            const data = await res.json();
-            if (data.logged_in) {
-                showGame(data.player);
-            }
+            try {
+                const res = await fetch("/api/me");
+                const data = await res.json();
+                if (data.logged_in) {
+                    showGame(data.player);
+                }
+            } catch (e) {}
             connectWS();
         }
-      function renderCard() {
+
+        function renderCard() {
             const grid = document.getElementById("card-grid");
             grid.innerHTML = "";
             myCard.forEach(row => {
@@ -92,7 +108,8 @@
 
         function connectWS() {
             const proto = location.protocol === "https:" ? "wss:" : "ws:";
-            const ws = new WebSocket(${proto}//${location.host}/ws/player);
+            const wsUrl = proto + "//" + location.host + "/ws/player";
+            const ws = new WebSocket(wsUrl);
             ws.onmessage = (e) => {
                 const msg = JSON.parse(e.data);
                 drawn = msg.drawn_numbers;
