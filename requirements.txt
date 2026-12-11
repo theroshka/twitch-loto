@@ -1,4 +1,4 @@
 fastapi
-unicorn
+uvicorn
 httpx
 websockets
