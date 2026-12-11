@@ -67,19 +67,21 @@
         </div>
     </div>
 
-    <script>
+<script>
         let ws;
 
         function connectAdmin() {
             const pwd = document.getElementById("pwd").value;
             const proto = location.protocol === "https:" ? "wss:" : "ws:";
-            ws = new WebSocket(`${proto}//${location.host}/ws/admin?password=${encodeURIComponent(pwd)});
+            const url = proto + "//" + location.host + "/ws/admin?password=" + encodeURIComponent(pwd);
+            ws = new WebSocket(url);
 
             ws.onopen = () => {
                 document.getElementById("auth-box").style.display = "none";
                 document.getElementById("main-ui").style.display = "block";
             };
-          ws.onclose = () => alert("Неверный пароль или соединение закрыто");
+
+            ws.onclose = () => alert("Неверный пароль или соединение закрыто");
 
             ws.onmessage = (e) => {
                 const msg = JSON.parse(e.data);
@@ -91,7 +93,7 @@
 
                 const wAlert = document.getElementById("winner-alert");
                 if (g.winners.length > 0) {
-                    wAlert.innerText = "🏆 Победители: " + g.winners.map(w => ${w.login} (${w.risk.toUpperCase()})).join(", ");
+                    wAlert.innerText = "🏆 Победители: " + g.winners.map(w => w.login + " (" + w.risk.toUpperCase() + ")").join(", ");
                 } else {
                     wAlert.innerText = "";
                 }
@@ -103,13 +105,12 @@
                 tbody.innerHTML = "";
                 players.forEach(p => {
                     const tr = document.createElement("tr");
-                    tr.innerHTML = 
-                        <td><span class="badge ${p.risk}">${p.risk === 'red' ? 'ТВИНК' : p.risk === 'yellow' ? 'ПОДОЗР.' : 'ЧИСТ'}</span></td>
-                        <td><b>${p.login}</b></td>
-                        <td>${p.matched} / 15</td>
-                        <td>${p.reasons.join(", ")}</td>
-                        <td><button class="danger" onclick="kick('${p.id}')">Удалить</button></td>
-                    ;
+                    const badgeText = p.risk === 'red' ? 'ТВИНК' : p.risk === 'yellow' ? 'ПОДОЗР.' : 'ЧИСТ';
+                    tr.innerHTML = '<td><span class="badge ' + p.risk + '">' + badgeText + '</span></td>' +
+                        '<td><b>' + p.login + '</b></td>' +
+                        '<td>' + p.matched + ' / 15</td>' +
+                        '<td>' + p.reasons.join(", ") + '</td>' +
+                        '<td><button class="danger" onclick="kick(\'' + p.id + '\')">Удалить</button></td>';
                     tbody.appendChild(tr);
                 });
             };
