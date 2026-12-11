@@ -73,7 +73,7 @@
         function connectAdmin() {
             const pwd = document.getElementById("pwd").value;
             const proto = location.protocol === "https:" ? "wss:" : "ws:";
-            ws = new WebSocket(${proto}//${location.host}/ws/admin?password=${encodeURIComponent(pwd)});
+            ws = new WebSocket(`${proto}//${location.host}/ws/admin?password=${encodeURIComponent(pwd)});
 
             ws.onopen = () => {
                 document.getElementById("auth-box").style.display = "none";
