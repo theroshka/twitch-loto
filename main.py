@@ -236,7 +236,7 @@ async def get_me(request: Request):
     if pid and pid in game_state["players"]:
         return JSONResponse({"logged_in": True, "player": game_state["players"][pid]})
     return JSONResponse({"logged_in": False})
-  @app.websocket("/ws/player")
+@app.websocket("/ws/player")
 async def ws_player(ws: WebSocket):
     await ws.accept()
     player_connections.append(ws)
