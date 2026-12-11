@@ -124,7 +124,7 @@ async def broadcast_state():
             await ws.send_json(admin_payload)
         except Exception:
             admin_connections.remove(ws)
-          public_payload = {
+    public_payload = {
         "type": "state",
         "status": game_state["status"],
         "drawn_numbers": game_state["drawn_numbers"],
